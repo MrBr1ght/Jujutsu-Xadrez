@@ -1,0 +1,542 @@
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BOARD_SIZE 8
+
+#define RESET "\033[0m"
+#define RED "\033[31m"
+#define GREEN "\033[32m"
+#define YELLOW "\033[33m"
+#define BLUE "\033[34m"
+#define MAGENTA "\033[35m"
+#define CYAN "\033[36m"
+#define WHITE "\033[37m"
+#define BOLD "\033[1m"
+#define BG_WHITE "\033[47m"
+#define BG_BLACK "\033[40m"
+#define BG_CYAN "\033[46m"
+#define BG_BLUE "\033[44m"
+
+typedef enum {
+  EMPTY = 0,
+  WHITE_PAWN,
+  WHITE_ROOK,
+  WHITE_KNIGHT,
+  WHITE_BISHOP,
+  WHITE_QUEEN,
+  WHITE_KING,
+  BLACK_PAWN,
+  BLACK_ROOK,
+  BLACK_KNIGHT,
+  BLACK_BISHOP,
+  BLACK_QUEEN,
+  BLACK_KING
+} Piece;
+
+typedef enum { PLAYER_WHITE = 0, PLAYER_BLACK = 1 } Color;
+
+typedef struct {
+  Piece board[BOARD_SIZE][BOARD_SIZE];
+  Color current_player;
+  bool white_king_moved;
+  bool black_king_moved;
+  bool white_rook_left_moved;
+  bool white_rook_right_moved;
+  bool black_rook_left_moved;
+  bool black_rook_right_moved;
+} GameState;
+
+const char *piece_symbols[] = {" ", "♙", "♖", "♘", "♗", "♕", "♔",
+                               "♟", "♜", "♞", "♝", "♛", "♚"};
+
+const char *piece_names[] = {
+    "Vazio",  "Estudante", "Feiticeiro", "Espírito",   "Xamã",
+    "Sukuna", "Gojo",      "Estudante",  "Feiticeiro", "Espírito",
+    "Xamã",   "Sukuna",    "Gojo"};
+
+void init_board(GameState *game) {
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    for (int j = 0; j < BOARD_SIZE; j++) {
+      game->board[i][j] = EMPTY;
+    }
+  }
+
+  game->board[0][0] = BLACK_ROOK;
+  game->board[0][1] = BLACK_KNIGHT;
+  game->board[0][2] = BLACK_BISHOP;
+  game->board[0][3] = BLACK_QUEEN;
+  game->board[0][4] = BLACK_KING;
+  game->board[0][5] = BLACK_BISHOP;
+  game->board[0][6] = BLACK_KNIGHT;
+  game->board[0][7] = BLACK_ROOK;
+
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    game->board[1][i] = BLACK_PAWN;
+  }
+
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    game->board[6][i] = WHITE_PAWN;
+  }
+
+  game->board[7][0] = WHITE_ROOK;
+  game->board[7][1] = WHITE_KNIGHT;
+  game->board[7][2] = WHITE_BISHOP;
+  game->board[7][3] = WHITE_QUEEN;
+  game->board[7][4] = WHITE_KING;
+  game->board[7][5] = WHITE_BISHOP;
+  game->board[7][6] = WHITE_KNIGHT;
+  game->board[7][7] = WHITE_ROOK;
+
+  game->current_player = PLAYER_WHITE;
+  game->white_king_moved = false;
+  game->black_king_moved = false;
+  game->white_rook_left_moved = false;
+  game->white_rook_right_moved = false;
+  game->black_rook_left_moved = false;
+  game->black_rook_right_moved = false;
+}
+
+void print_title() {
+  printf("\n");
+  printf(BOLD MAGENTA
+         "╔═══════════════════════════════════════════════╗\n" RESET);
+  printf(BOLD MAGENTA "║  " CYAN "♔  XADREZ JUJUTSU KAISEN  ♚" MAGENTA
+                      "              ║\n" RESET);
+  printf(BOLD MAGENTA
+         "╚═══════════════════════════════════════════════╝\n" RESET);
+  printf(YELLOW "    「 呪術廻戦 - Jujutsu no Xadrez 」\n\n" RESET);
+}
+
+void print_board(GameState *game) {
+  printf("\n");
+  printf(CYAN "  Peças Brancas (Jujutsu High): %s♙%s Estudantes, %s♖%s "
+              "Feiticeiros\n" RESET,
+         BOLD, RESET, BOLD, RESET);
+  printf(RED "  Peças Pretas (Maldições): %s♟%s Estudantes, %s♜%s "
+             "Feiticeiros\n\n" RESET,
+         BOLD, RESET, BOLD, RESET);
+
+  printf("     a   b   c   d   e   f   g   h\n");
+  printf("   ╔═══╦═══╦═══╦═══╦═══╦═══╦═══╦═══╗\n");
+
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    printf(" %d ║", 8 - i);
+
+    for (int j = 0; j < BOARD_SIZE; j++) {
+      Piece piece = game->board[i][j];
+
+      if ((i + j) % 2 == 0) {
+        printf(BG_CYAN);
+      } else {
+        printf(BG_BLUE);
+      }
+
+      if (piece >= WHITE_PAWN && piece <= WHITE_KING) {
+        printf(BOLD WHITE " %s " RESET, piece_symbols[piece]);
+      } else if (piece >= BLACK_PAWN && piece <= BLACK_KING) {
+        printf(BOLD RED " %s " RESET, piece_symbols[piece]);
+      } else {
+        printf("   " RESET);
+      }
+
+      printf("║");
+    }
+
+    printf(" %d\n", 8 - i);
+
+    if (i < BOARD_SIZE - 1) {
+      printf("   ╠═══╬═══╬═══╬═══╬═══╬═══╬═══╬═══╣\n");
+    }
+  }
+
+  printf("   ╚═══╩═══╩═══╩═══╩═══╩═══╩═══╩═══╝\n");
+  printf("     a   b   c   d   e   f   g   h\n\n");
+}
+
+int get_piece_color(Piece piece) {
+  if (piece >= WHITE_PAWN && piece <= WHITE_KING)
+    return PLAYER_WHITE;
+  if (piece >= BLACK_PAWN && piece <= BLACK_KING)
+    return PLAYER_BLACK;
+  return -1;
+}
+
+bool is_valid_position(int row, int col) {
+  return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+}
+
+bool is_path_clear(GameState *game, int from_row, int from_col, int to_row,
+                   int to_col) {
+  int row_dir = (to_row > from_row) ? 1 : (to_row < from_row) ? -1 : 0;
+  int col_dir = (to_col > from_col) ? 1 : (to_col < from_col) ? -1 : 0;
+
+  int row = from_row + row_dir;
+  int col = from_col + col_dir;
+
+  while (row != to_row || col != to_col) {
+    if (game->board[row][col] != EMPTY) {
+      return false;
+    }
+    row += row_dir;
+    col += col_dir;
+  }
+
+  return true;
+}
+
+bool is_valid_pawn_move(GameState *game, int from_row, int from_col, int to_row,
+                        int to_col, Piece piece) {
+  int color = get_piece_color(piece);
+  int direction = (color == PLAYER_WHITE) ? -1 : 1;
+  int start_row = (color == PLAYER_WHITE) ? 6 : 1;
+
+  if (from_col == to_col) {
+    if (to_row == from_row + direction &&
+        game->board[to_row][to_col] == EMPTY) {
+      return true;
+    }
+    if (from_row == start_row && to_row == from_row + 2 * direction &&
+        game->board[from_row + direction][from_col] == EMPTY &&
+        game->board[to_row][to_col] == EMPTY) {
+      return true;
+    }
+  }
+
+  if (abs(from_col - to_col) == 1 && to_row == from_row + direction) {
+    if (game->board[to_row][to_col] != EMPTY &&
+        get_piece_color(game->board[to_row][to_col]) != color) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool is_valid_rook_move(GameState *game, int from_row, int from_col, int to_row,
+                        int to_col) {
+  if (from_row != to_row && from_col != to_col)
+    return false;
+  return is_path_clear(game, from_row, from_col, to_row, to_col);
+}
+
+bool is_valid_knight_move(int from_row, int from_col, int to_row, int to_col) {
+  int row_diff = abs(to_row - from_row);
+  int col_diff = abs(to_col - from_col);
+  return (row_diff == 2 && col_diff == 1) || (row_diff == 1 && col_diff == 2);
+}
+
+bool is_valid_bishop_move(GameState *game, int from_row, int from_col,
+                          int to_row, int to_col) {
+  if (abs(to_row - from_row) != abs(to_col - from_col))
+    return false;
+  return is_path_clear(game, from_row, from_col, to_row, to_col);
+}
+
+bool is_valid_queen_move(GameState *game, int from_row, int from_col,
+                         int to_row, int to_col) {
+  return is_valid_rook_move(game, from_row, from_col, to_row, to_col) ||
+         is_valid_bishop_move(game, from_row, from_col, to_row, to_col);
+}
+
+bool is_valid_king_move(int from_row, int from_col, int to_row, int to_col) {
+  return abs(to_row - from_row) <= 1 && abs(to_col - from_col) <= 1;
+}
+
+bool is_square_attacked(GameState *game, int row, int col, Color by_color) {
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    for (int j = 0; j < BOARD_SIZE; j++) {
+      Piece piece = game->board[i][j];
+      if (piece == EMPTY || get_piece_color(piece) != by_color)
+        continue;
+
+      bool can_attack = false;
+
+      switch (piece) {
+      case WHITE_PAWN:
+      case BLACK_PAWN: {
+        int direction = (by_color == PLAYER_WHITE) ? -1 : 1;
+        if (row == i + direction && abs(col - j) == 1) {
+          can_attack = true;
+        }
+      } break;
+      case WHITE_ROOK:
+      case BLACK_ROOK:
+        can_attack = is_valid_rook_move(game, i, j, row, col);
+        break;
+      case WHITE_KNIGHT:
+      case BLACK_KNIGHT:
+        can_attack = is_valid_knight_move(i, j, row, col);
+        break;
+      case WHITE_BISHOP:
+      case BLACK_BISHOP:
+        can_attack = is_valid_bishop_move(game, i, j, row, col);
+        break;
+      case WHITE_QUEEN:
+      case BLACK_QUEEN:
+        can_attack = is_valid_queen_move(game, i, j, row, col);
+        break;
+      case WHITE_KING:
+      case BLACK_KING:
+        can_attack = is_valid_king_move(i, j, row, col);
+        break;
+      default:
+        break;
+      }
+
+      if (can_attack)
+        return true;
+    }
+  }
+  return false;
+}
+
+bool is_in_check(GameState *game, Color color) {
+  int king_row = -1, king_col = -1;
+  Piece king = (color == PLAYER_WHITE) ? WHITE_KING : BLACK_KING;
+
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    for (int j = 0; j < BOARD_SIZE; j++) {
+      if (game->board[i][j] == king) {
+        king_row = i;
+        king_col = j;
+        break;
+      }
+    }
+    if (king_row != -1)
+      break;
+  }
+
+  if (king_row == -1)
+    return false;
+
+  Color opponent = (color == PLAYER_WHITE) ? PLAYER_BLACK : PLAYER_WHITE;
+  return is_square_attacked(game, king_row, king_col, opponent);
+}
+
+bool is_valid_move(GameState *game, int from_row, int from_col, int to_row,
+                   int to_col) {
+  if (!is_valid_position(from_row, from_col) ||
+      !is_valid_position(to_row, to_col)) {
+    return false;
+  }
+
+  if (from_row == to_row && from_col == to_col) {
+    return false;
+  }
+
+  Piece piece = game->board[from_row][from_col];
+  if (piece == EMPTY) {
+    return false;
+  }
+
+  if (get_piece_color(piece) != game->current_player) {
+    return false;
+  }
+
+  Piece target = game->board[to_row][to_col];
+  if (target != EMPTY && get_piece_color(target) == game->current_player) {
+    return false;
+  }
+
+  bool valid = false;
+
+  switch (piece) {
+  case WHITE_PAWN:
+  case BLACK_PAWN:
+    valid = is_valid_pawn_move(game, from_row, from_col, to_row, to_col, piece);
+    break;
+  case WHITE_ROOK:
+  case BLACK_ROOK:
+    valid = is_valid_rook_move(game, from_row, from_col, to_row, to_col);
+    break;
+  case WHITE_KNIGHT:
+  case BLACK_KNIGHT:
+    valid = is_valid_knight_move(from_row, from_col, to_row, to_col);
+    break;
+  case WHITE_BISHOP:
+  case BLACK_BISHOP:
+    valid = is_valid_bishop_move(game, from_row, from_col, to_row, to_col);
+    break;
+  case WHITE_QUEEN:
+  case BLACK_QUEEN:
+    valid = is_valid_queen_move(game, from_row, from_col, to_row, to_col);
+    break;
+  case WHITE_KING:
+  case BLACK_KING:
+    valid = is_valid_king_move(from_row, from_col, to_row, to_col);
+    break;
+  default:
+    valid = false;
+  }
+
+  if (!valid)
+    return false;
+
+  GameState temp = *game;
+  temp.board[to_row][to_col] = temp.board[from_row][from_col];
+  temp.board[from_row][from_col] = EMPTY;
+
+  if (is_in_check(&temp, game->current_player)) {
+    return false;
+  }
+
+  return true;
+}
+
+bool has_valid_moves(GameState *game, Color color) {
+  for (int i = 0; i < BOARD_SIZE; i++) {
+    for (int j = 0; j < BOARD_SIZE; j++) {
+      Piece piece = game->board[i][j];
+      if (piece == EMPTY || get_piece_color(piece) != color)
+        continue;
+
+      for (int ti = 0; ti < BOARD_SIZE; ti++) {
+        for (int tj = 0; tj < BOARD_SIZE; tj++) {
+          Color saved_player = game->current_player;
+          game->current_player = color;
+
+          if (is_valid_move(game, i, j, ti, tj)) {
+            game->current_player = saved_player;
+            return true;
+          }
+
+          game->current_player = saved_player;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+bool is_checkmate(GameState *game, Color color) {
+  return is_in_check(game, color) && !has_valid_moves(game, color);
+}
+
+bool is_stalemate(GameState *game, Color color) {
+  return !is_in_check(game, color) && !has_valid_moves(game, color);
+}
+
+bool parse_move(const char *input, int *from_row, int *from_col, int *to_row,
+                int *to_col) {
+  if (strlen(input) < 5)
+    return false;
+
+  char from[3], to[3];
+  if (sscanf(input, "%2s-%2s", from, to) != 2 &&
+      sscanf(input, "%2s %2s", from, to) != 2) {
+    return false;
+  }
+
+  if (from[0] < 'a' || from[0] > 'h' || from[1] < '1' || from[1] > '8')
+    return false;
+  if (to[0] < 'a' || to[0] > 'h' || to[1] < '1' || to[1] > '8')
+    return false;
+
+  *from_col = from[0] - 'a';
+  *from_row = 8 - (from[1] - '0');
+  *to_col = to[0] - 'a';
+  *to_row = 8 - (to[1] - '0');
+
+  return true;
+}
+
+void make_move(GameState *game, int from_row, int from_col, int to_row,
+               int to_col) {
+  Piece piece = game->board[from_row][from_col];
+  Piece captured = game->board[to_row][to_col];
+
+  game->board[to_row][to_col] = piece;
+  game->board[from_row][from_col] = EMPTY;
+
+  if (piece == WHITE_PAWN && to_row == 0) {
+    game->board[to_row][to_col] = WHITE_QUEEN;
+    printf(YELLOW "⚡ Promoção! Estudante se tornou Sukuna! ⚡\n" RESET);
+  } else if (piece == BLACK_PAWN && to_row == 7) {
+    game->board[to_row][to_col] = BLACK_QUEEN;
+    printf(YELLOW "⚡ Promoção! Estudante se tornou Sukuna! ⚡\n" RESET);
+  }
+
+  if (captured != EMPTY) {
+    printf(RED "💀 %s capturado! 💀\n" RESET, piece_names[captured]
+  }
+
+  game->current_player =
+      (game->current_player == PLAYER_WHITE) ? PLAYER_BLACK : PLAYER_WHITE;
+}
+
+int main() {
+  GameState game;
+  init_board(&game);
+
+  char input[100];
+  int from_row, from_col, to_row, to_col;
+
+  print_title();
+
+  printf(GREEN "Bem-vindo ao Xadrez Jujutsu Kaisen!\n" RESET);
+  printf("Digite os movimentos no formato: e2-e4 ou e2 e4\n");
+  printf("Digite 'sair' para encerrar o jogo\n\n");
+
+  while (true) {
+    print_board(&game);
+
+    if (is_checkmate(&game, game.current_player)) {
+      printf(BOLD RED "\n╔═══════════════════════════════════╗\n" RESET);
+      printf(BOLD RED "║   ⚔️  XEQUE-MATE! ⚔️           ║\n" RESET);
+      printf(BOLD RED "║   %s venceu!                  ║\n" RESET,
+             game.current_player == PLAYER_WHITE ? "Pretas" : "Brancas");
+      printf(BOLD RED "╚═══════════════════════════════════╝\n\n" RESET);
+      break;
+    }
+
+    if (is_stalemate(&game, game.current_player)) {
+      printf(BOLD YELLOW "\n╔═══════════════════════════════════╗\n" RESET);
+      printf(BOLD YELLOW "║   🤝 EMPATE! 🤝                  ║\n" RESET
+      printf(BOLD YELLOW "╚═══════════════════════════════════╝\n\n" RESET);
+      break;
+    }
+
+    if (is_in_check(&game, game.current_player)) {
+      printf(BOLD YELLOW "⚠️  XEQUE! O Rei está em perigo! ⚠️\n\n" RESET);
+    }
+
+    printf(BOLD "%s jogam: " RESET, game.current_player == PLAYER_WHITE
+                                        ? CYAN "Brancas (Jujutsu High)"
+                                        : RED "Pretas (Maldições)");
+
+    if (fgets(input, sizeof(input), stdin) == NULL) {
+      break;
+    }
+
+    for (int i = 0; input[i]; i++) {
+      input[i] = tolower(input[i]);
+    }
+
+    input[strcspn(input, "\n")] = 0;
+
+    if (strcmp(input, "sair") == 0 || strcmp(input, "quit") == 0 ||
+        strcmp(input, "exit") == 0) {
+      printf(YELLOW "\nObrigado por jogar! Até a próxima!\n" RESET);
+      break;
+    }
+
+    if (!parse_move(input, &from_row, &from_col, &to_row, &to_col)) {
+      printf(RED "❌ Formato inválido! Use: e2-e4 ou e2 e4\n\n" RESET);
+      continue;
+    }
+
+    if (!is_valid_move(&game, from_row, from_col, to_row, to_col)) {
+      printf(RED "❌ Movimento inválido! Tente novamente.\n\n" RESET);
+      continue;
+    }
+
+    make_move(&game, from_row, from_col, to_row, to_col);
+    printf(GREEN "✓ Movimento executado!\n\n" RESET);
+  }
+
+  return 0;
+}
+
